@@ -1,0 +1,30 @@
+Use Terraform 1.11.x and AWS provider 6.0.0 in an isolated folder.
+Run terraform init -backend=false, terraform validate, terraform test.
+Mock tests check the declared configuration only. No ALB, target, or network is deployed.
+For an independently authorized dev deployment, supply an existing VPC, three
+different AZ subnets sized for ALB, approved private client CIDR, an existing
+target security group and three stable private IPs of HTTP workloads in enabled
+subnets. Verify the targets serve /health with HTTP 200 and are reachable on
+port 80. The example uses HTTP for a private dev lab; use HTTPS with ACM for
+sensitive or production traffic. Do not use public client CIDRs.
+The IP attachments are for stable endpoints, not ephemeral ECS/Fargate task IPs.
+An ECS service using awsvpc registers/deregisters its own IP targets using its
+load_balancer block. Do not manually register ephemeral service task addresses.
+The same target group cannot be used with multiple load balancers.
+After an approved deployment, inspect target status:
+  aws elbv2 describe-target-health --target-group-arn "$(terraform output -raw target_group_arn)"
+  curl -f "http://$(terraform output -raw alb_dns_name)/health"
+Run curl from an authorized client in the reachable private network.
+Healthy means the configured checks pass; not a guarantee of all app behavior.
+If every registered target is unhealthy, ALB can fail open to all targets.
+Account for ALB hourly and LCU cost, workload cost and any networking charges.
+Review a destroy plan before removing only ALB-owned resources/rules; preserve
+the existing VPC, subnets, workload security group and workloads.
+No live apply is required. Remove the temporary local lab directory.
+References:
+https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html
+https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html
+https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html
+https://registry.terraform.io/providers/hashicorp/aws/6.0.0/docs/resources/lb
+https://registry.terraform.io/providers/hashicorp/aws/6.0.0/docs/resources/lb_target_group
+https://developer.hashicorp.com/terraform/language/tests/mocking
